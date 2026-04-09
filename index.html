@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stream Watch Party</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-theme="dark">
+    <div class="background background--one"></div>
+    <div class="background background--two"></div>
+
+    <main class="shell">
+      <section class="hero glass">
+        <div class="hero__copy">
+          <p class="eyebrow">Local watch party desk</p>
+          <h1>One main stream, stacked live reactions, instant crop control.</h1>
+          <p class="hero__text">
+            Paste a YouTube, Twitch, or direct media link and arrange the room your way.
+            Dark mode is the default, light mode is one tap away, and every stream keeps its
+            own mute and volume state.
+          </p>
+        </div>
+
+        <div class="hero__actions">
+          <div class="theme-switch glass glass--soft" role="group" aria-label="Theme picker">
+            <button type="button" class="theme-switch__button is-active" data-theme-choice="dark">
+              Dark
+            </button>
+            <button type="button" class="theme-switch__button" data-theme-choice="light">
+              Light
+            </button>
+          </div>
+
+          <div class="hero__stats glass glass--soft">
+            <div>
+              <span class="hero__stat-label">Main</span>
+              <strong id="main-count">0</strong>
+            </div>
+            <div>
+              <span class="hero__stat-label">Reactions</span>
+              <strong id="reaction-count">0</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="composer glass">
+        <form id="stream-form" class="composer__form">
+          <label class="composer__field composer__field--wide">
+            <span>Paste a stream or video link</span>
+            <input
+              id="stream-url"
+              name="streamUrl"
+              type="text"
+              inputmode="url"
+              placeholder="https://www.youtube.com/watch?v=... or https://www.twitch.tv/..."
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+          </label>
+
+          <label class="composer__field">
+            <span>Label</span>
+            <input
+              id="stream-title"
+              name="streamTitle"
+              type="text"
+              maxlength="60"
+              placeholder="Optional name"
+              autocomplete="off"
+            />
+          </label>
+
+          <label class="composer__field">
+            <span>Place as</span>
+            <select id="stream-role" name="streamRole">
+              <option value="auto">Auto</option>
+              <option value="main">Main</option>
+              <option value="reaction">Reaction</option>
+            </select>
+          </label>
+
+          <button type="submit" class="button button--primary">Add stream</button>
+          <button type="button" id="clear-all" class="button button--ghost">Clear room</button>
+        </form>
+
+        <div class="composer__footer">
+          <p id="status-text" class="status-text">
+            Twitch needs the local server, so open this app through <code>http://localhost</code>
+            instead of double-clicking the HTML file.
+          </p>
+          <pre id="debug-log" class="debug-log hidden" aria-live="polite"></pre>
+          <p class="support-text">
+            YouTube and Twitch get full audio controls. Generic embeds may allow crop-only mode
+            if the source blocks player APIs.
+          </p>
+        </div>
+      </section>
+
+      <section class="board">
+        <div class="board__stage glass">
+          <div class="board__header">
+            <div>
+              <p class="section-kicker">Main stream</p>
+              <h2>Center stage</h2>
+            </div>
+          </div>
+
+          <div id="main-empty" class="empty-state">
+            <h3>Start with the main stream</h3>
+            <p>
+              Add the gameplay, event, or source stream first. The first link becomes the main
+              stream automatically unless you choose another role.
+            </p>
+          </div>
+
+          <div id="main-stage" class="stream-stack stream-stack--main"></div>
+        </div>
+
+        <aside class="board__rail glass">
+          <div class="board__header">
+            <div>
+              <p class="section-kicker">Reaction feed</p>
+              <h2>Side cameras</h2>
+            </div>
+          </div>
+
+          <div id="reaction-empty" class="empty-state empty-state--compact">
+            <h3>No reaction feeds yet</h3>
+            <p>Add more links and they'll stack here with their own mute and crop controls.</p>
+          </div>
+
+          <div id="reaction-rail" class="stream-stack stream-stack--rail"></div>
+        </aside>
+      </section>
+    </main>
+
+    <template id="stream-card-template">
+      <article class="stream-card glass glass--soft">
+        <div class="stream-card__frame">
+          <div class="stream-card__viewport">
+            <div class="stream-card__media">
+              <div class="stream-card__mount"></div>
+            </div>
+
+            <div class="stream-card__selection-layer">
+              <div class="stream-card__selection-hint">Drag a box to zoom into that area</div>
+              <div class="stream-card__selection-box"></div>
+            </div>
+
+            <div class="stream-card__toolbar">
+              <div class="stream-card__meta">
+                <span class="stream-card__provider"></span>
+                <h3 class="stream-card__title"></h3>
+              </div>
+
+              <div class="stream-card__quick-actions">
+                <button type="button" class="chip-button" data-action="set-main">Set main</button>
+                <button type="button" class="chip-button" data-action="toggle-mute">Mute</button>
+                <button type="button" class="chip-button" data-action="toggle-crop">Crop</button>
+                <button type="button" class="chip-button" data-action="draw-crop">Draw box</button>
+                <button type="button" class="chip-button chip-button--danger" data-action="remove">
+                  Remove
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stream-card__controls">
+          <label class="range-control">
+            <span>Volume</span>
+            <input
+              class="stream-card__volume"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="100"
+            />
+            <strong class="stream-card__volume-value">100%</strong>
+          </label>
+
+          <div class="stream-card__details">
+            <label class="range-control">
+              <span>Zoom</span>
+              <input class="stream-card__zoom" type="range" min="100" max="600" step="5" value="100" />
+              <strong class="stream-card__zoom-value">1.00x</strong>
+            </label>
+
+            <label class="range-control">
+              <span>Pan X</span>
+              <input class="stream-card__panx" type="range" min="-100" max="100" step="1" value="0" />
+              <strong class="stream-card__panx-value">0%</strong>
+            </label>
+
+            <label class="range-control">
+              <span>Pan Y</span>
+              <input class="stream-card__pany" type="range" min="-100" max="100" step="1" value="0" />
+              <strong class="stream-card__pany-value">0%</strong>
+            </label>
+
+            <div class="stream-card__detail-actions">
+              <div class="stream-card__preset-grid">
+                <button type="button" class="button button--tiny" data-action="preset-top-left">
+                  Top left
+                </button>
+                <button type="button" class="button button--tiny" data-action="preset-top-right">
+                  Top right
+                </button>
+                <button type="button" class="button button--tiny" data-action="preset-bottom-left">
+                  Bottom left
+                </button>
+                <button type="button" class="button button--tiny" data-action="preset-bottom-right">
+                  Bottom right
+                </button>
+              </div>
+              <button type="button" class="button button--tiny" data-action="reset-crop">
+                Reset crop
+              </button>
+            </div>
+          </div>
+
+          <p class="stream-card__note"></p>
+        </div>
+      </article>
+    </template>
+
+    <script>
+      window.__streamWatchBoot = { loaded: false };
+      if (location.protocol === "file:") {
+        window.addEventListener("DOMContentLoaded", () => {
+          const status = document.getElementById("status-text");
+          if (status) {
+            status.textContent =
+              "You opened index.html directly. Run start-watch-party.bat or start `node server.js`, then open http://127.0.0.1:4173.";
+            status.classList.add("status-text--warning");
+          }
+        });
+      }
+      window.setTimeout(() => {
+        if (!window.__streamWatchBoot.loaded) {
+          const status = document.getElementById("status-text");
+          if (status) {
+            status.textContent =
+              "The app script did not start. Refresh once, and if it still happens, the browser is using a stale cached file.";
+            status.classList.add("status-text--warning");
+          }
+        }
+      }, 1500);
+    </script>
+    <script src="./app.js?v=7"></script>
+  </body>
+</html>
